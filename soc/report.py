@@ -15,7 +15,7 @@ p{max-width:70ch;margin:0 0 12px}.soft{color:var(--soft)}a{color:var(--link)}a:f
 .verdict strong{font-size:1.3rem}.malicious{background:var(--bad-bg);color:var(--bad)}.benign{background:var(--good-bg);color:var(--good)}.inconclusive{background:var(--unsure-bg);color:var(--unsure)}
 .scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}th{color:var(--soft);font-weight:600;font-size:.9rem}
-code,pre{font-family:var(--code);font-size:.84rem}td code{overflow-wrap:anywhere}pre{margin:6px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.id{white-space:nowrap}
+code,pre{font-family:var(--code);font-size:.84rem}td code{overflow-wrap:anywhere}td code:not(.id){display:block;min-width:18rem}pre{margin:6px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.id{white-space:nowrap}
 """
 WORDS = {"malicious": "Attack", "benign": "Harmless", "inconclusive": "Not decided"}
 
@@ -38,7 +38,7 @@ def page(case, result):
     status = lambda a: "waiting for a person" if approved is None else "approved" if a in approved else "declined"
     actions = _table(["Step", "Target", "Reason", "Status"], [[e(a["action"].replace("_", " ")), f"<code class=\"id\">{e(a['target'])}</code>", e(a.get("reason", "")), status(a)] for a in f["actions"]]) if f.get("actions") else "<p>None proposed.</p>"
     changed = result.get("draft", {}).get("verdict") != verdict
-    second = f"<p>{'Objection without evidence, ignored.' if review.get('ignored') else 'No objection.' if review.get('accept', True) else 'Objection.'} {e(review.get('reason', ''))}</p>" + (
+    second = "<p>The second analyst was not asked, because there was no conclusion.</p>" if not review else "<p>The second analyst gave no usable answer, so nobody has checked this conclusion.</p>" if review.get("missing") else f"<p>{'Objection without evidence, ignored.' if review.get('ignored') else 'No objection.' if review.get('accept', True) else 'Objection.'} {e(review.get('reason', ''))}</p>" + (
         f"<p>The first conclusion was “{WORDS.get(result['draft']['verdict'])}”. After the objection it was changed.</p>" if changed and result.get("draft") else "")
     queries = "".join(f"<p class=\"soft\">{e(q['by'])}: {e(q['purpose'])} ({q['rows']} rows)</p><pre>{e(q['sql'])}</pre>" for q in result["queries"])
     removed = "".join(f"<p>Removed by the evidence check: {e(p)}</p>" for p in result.get("dropped", []))

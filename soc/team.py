@@ -19,6 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from .db import SCHEMA, QueryRefused, as_text
+from .llm import clean
 
 QUERY_ROUNDS, CONTEXT = 4, 17_000
 
@@ -83,7 +84,8 @@ class State(TypedDict, total=False):
     turn: str         # who asked the last queries
     calls: dict       # model calls per role
     tokens: int
-    seen: dict        # event id -> the row as it was shown to a model
+    seen: dict        # event id -> the row that a query returned
+    shown: list       # the event ids that really were in a request to a model
     queries: list     # everything that was asked, for the report
     draft: dict       # findings before the sceptic
     findings: dict
@@ -110,12 +112,22 @@ def _arguments(message, *names):
     """(call id, name, arguments) of the first usable tool call. Models sometimes write arguments that do not parse."""
     for call in message.get("tool_calls", []):
         try:
-            arguments = json.loads(call["function"]["arguments"])
-        except json.JSONDecodeError:
+            arguments = clean(json.loads(call["function"]["arguments"]))
+        except (ValueError, TypeError, RecursionError):
             continue
         if call["function"]["name"] in names and isinstance(arguments, dict):
             return call["id"], call["function"]["name"], arguments
     return None, None, {}
+
+
+def _answers(message, call, text):
+    """`text` for one tool call of the message, and a short answer for the others, because the chat format wants one for each."""
+    return [{"role": "tool", "tool_call_id": c["id"], "content": text if c["id"] == call else "Not run, because you submitted your findings."} for c in message["tool_calls"]]
+
+
+def _items(value):
+    """The usable entries of a list that a model wrote."""
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
 
 
 def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, second_opinion=True):
@@ -130,8 +142,7 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
             result = as_text(names, rows, more)
         except QueryRefused as e:
             names, rows, result = [], [], f"refused: {e}"
-        ids = [i for i, n in enumerate(names) if n in ("event_id", "ticket_id")]
-        state["seen"].update({row[i]: " | ".join(row) for row in rows for i in ids if logs.entry(row[i])})  # the model wrote the SQL and could invent an id
+        state["seen"].update({cell: " | ".join(row) for row in rows for cell in row if logs.entry(cell)})  # the model wrote the SQL and could invent an id
         state["queries"].append({"by": who, "purpose": title, "sql": sql, "rows": len(rows)})
         return f"{title}\n{result}"
 
@@ -158,7 +169,7 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
         parts.append(look(state, "first look", "Where to look: number of events with this user, machine or address from one hour before to one hour after the alert", " UNION ALL ".join(
             f"SELECT '{table}' AS table_name, COUNT(*) AS events, MIN(time) AS first, MAX(time) AS last FROM {table} WHERE ({' OR '.join(f'{c} IN ({names})' for c in columns)}) "
             f"AND time BETWEEN datetime('{quoted['time']}', '-1 hour') AND datetime('{quoted['time']}', '+1 hour')" for table, columns in PLACES.items())))
-        return {"seen": state["seen"], "queries": state["queries"], "calls": {"investigator": 0, "sceptic": 0}, "tokens": 0, "dropped": [], "returned": False, "review": {},
+        return {"seen": state["seen"], "queries": state["queries"], "calls": {"investigator": 0, "sceptic": 0}, "tokens": 0, "dropped": [], "returned": False, "review": {}, "shown": [e["event_id"]],
                 "messages": [{"role": "system", "content": INVESTIGATOR.format(rounds=rounds, schema=SCHEMA)}, {"role": "user", "content": "\n\n".join(parts)}]}
 
     def ask(state, role, model, messages, tools, forced=None):
@@ -166,8 +177,11 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
         choice = {"type": "function", "function": {"name": forced}} if forced else "required"
         if forced:
             messages = [*messages, {"role": "user", "content": f"No more queries are possible. Call {forced} now with what you know."}]
-        reply = model.reply(f"{state['alert']['id']}/{role}{'' if rounds else ' without queries'}", calls[role], shorten(messages), tools, choice)
-        return reply["message"], {"calls": calls, "tokens": state["tokens"] + reply["tokens"], "turn": role}
+        messages = shorten(messages)
+        reply = model.reply(f"{state['alert']['id']}/{role}{'' if rounds else ' without queries'}", calls[role], messages, tools, choice)
+        cells = {cell for m in messages if m["role"] == "tool" for line in m["content"].split("\n") for cell in line.split(" | ")}
+        shown = [*state["shown"], *(i for i in state["seen"] if i in cells and i not in state["shown"])]  # long answers are cut: what was in no request does not count
+        return reply["message"], {"shown": shown, "calls": calls, "tokens": state["tokens"] + reply["tokens"], "turn": role}
 
     def investigate(state):
         used = state["calls"]["investigator"]
@@ -205,19 +219,19 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
     def check(state):
         """No model involved: a citation counts only if a query really returned it, a target only if it exists."""
         f, problems = state["findings"], []
-        evidence = [e for e in f.get("evidence") or [] if isinstance(e, dict)]
-        actions = [a for a in f.get("actions") or [] if isinstance(a, dict)]
-        good = [{**e, "entry": logs.entry(e["event_id"])} for e in evidence if e.get("event_id") in state["seen"]]
-        safe = [a for a in actions if a.get("action") in ACTIONS and logs.exists(str(a.get("target")))]
+        evidence = [{**e, "event_id": str(e.get("event_id"))} for e in _items(f.get("evidence"))]
+        actions = [{**a, "action": str(a.get("action")), "target": str(a.get("target")), "reason": str(a.get("reason", ""))} for a in _items(f.get("actions"))]
+        good = [{**e, "entry": logs.entry(e["event_id"])} for e in evidence if e["event_id"] in state["shown"]]
+        safe = [a for a in actions if logs.fits(a["action"], a["target"])]
         # blocking the address of our own machine means isolating it
         steps = [{**a, "action": "isolate_host", "target": name} if (name := logs.machine(a["target"])) else a for a in safe]
         steps = list({(a["action"], a["target"]): a for a in steps}.values())
         if f.get("verdict") not in ("malicious", "benign", "inconclusive"):
             problems.append("verdict must be malicious, benign or inconclusive")
-        if lost := [str(e.get("event_id")) for e in evidence if e.get("event_id") not in state["seen"]]:
+        if lost := [e["event_id"] for e in evidence if e["event_id"] not in state["shown"]]:
             problems.append(f"these event ids were in none of your results: {', '.join(lost)}")
-        if wrong := [str(a.get("target")) for a in actions if a not in safe]:
-            problems.append(f"these targets do not exist in the logs: {', '.join(wrong)}")
+        if wrong := [f"{a['action']} {a['target']}" for a in actions if a not in safe]:
+            problems.append(f"these steps have no such target in the logs: {', '.join(wrong)}")
         if not good:
             problems.append("there is no valid evidence")
         if safe and f.get("verdict") != "malicious":
@@ -225,10 +239,10 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
         if problems and not state["returned"]:
             call, _, _ = _arguments(state["messages"][-1], "submit_findings")
             text = "Not accepted: " + "; ".join(problems) + ". Correct this and submit again."
-            return {"returned": True, "messages": [*state["messages"], {"role": "tool", "tool_call_id": call, "content": text}], "findings": {}}
+            return {"returned": True, "messages": [*state["messages"], *_answers(state["messages"][-1], call, text)], "findings": {}}
         clean = {"verdict": f.get("verdict") if f.get("verdict") in ("malicious", "benign") and good else "inconclusive",
                  "confidence": f.get("confidence", 0), "technique": (re.findall(r"T\d{4}", str(f.get("technique"))) or [""])[0],
-                 "summary": str(f.get("summary", "")), "evidence": good, "actions": steps if f.get("verdict") == "malicious" else []}
+                 "summary": str(f.get("summary", "")), "evidence": good, "actions": steps if f.get("verdict") == "malicious" and good else []}
         update = {"findings": clean, "dropped": [*state["dropped"], *problems]}
         if not state["review"]:
             update["draft"] = clean
@@ -249,18 +263,19 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
         message, cost = ask(state, "sceptic", sceptic, state["second"], [RUN, DECIDE], "decide" if asked else None)
         call, name, decision = _arguments(message, "decide")
         update = {**cost, "second": [*state["second"], message]}
-        if name:
-            reason, objects = str(decision.get("reason", "")), decision.get("accept") is False
-            proof = [i for i in re.findall(r"[A-Z]+-\d+", f"{decision.get('event_ids')} {reason}") if i in state["seen"]]
+        accept = str(decision.get("accept")).lower()  # some models write the word instead of the JSON value
+        if accept in ("true", "false"):
+            reason, objects = str(decision.get("reason", "")), accept == "false"
+            proof = [i for i in re.findall(r"[A-Z]+-\d+", f"{decision.get('event_ids')} {reason}") if i in cost["shown"]]
             # the same rule as for the investigator: "there is no proof of an attack" alone must not overturn a finding
             update["review"] = {"accept": not (objects and proof), "reason": reason, "ignored": objects and not proof}
             if not update["review"]["accept"]:
                 call, _, _ = _arguments(state["messages"][-1], "submit_findings")
                 update["returned"] = False
-                update["messages"] = [*state["messages"], {"role": "tool", "tool_call_id": call, "content":
-                                      f"A second analyst objects: {update['review']['reason']}\nCheck this in the logs, then submit your final findings. Keep your conclusion if the evidence supports it."}]
+                update["messages"] = [*state["messages"], *_answers(state["messages"][-1], call,
+                                      f"A second analyst objects: {update['review']['reason']}\nCheck this in the logs, then submit your final findings. Keep your conclusion if the evidence supports it.")]
         elif asked >= 2:  # still no usable decision: go on without it
-            update["review"] = {"accept": True, "reason": "(no usable answer from the second analyst)", "ignored": False}
+            update["review"] = {"accept": True, "reason": "", "ignored": False, "missing": True}
         return update
 
     def after_sceptic(state):

@@ -6,6 +6,10 @@ from .world import PREFIX, TABLES
 
 ROWS, CELL, SECONDS = 25, 170, 3.0
 TABLE_OF = {prefix: table for table, prefix in PREFIX.items()}
+# where the target of a containment step can appear
+TARGETS = {"disable_account": ("users WHERE username", "auth WHERE username", "cloud WHERE identity"), "isolate_host": ("hosts WHERE hostname", "hosts WHERE ip"),
+           "block_address": ("hosts WHERE ip", "auth WHERE source_ip", "network WHERE dest_ip", "network WHERE dest_name", "email WHERE sender",
+                             "email WHERE substr(sender, instr(sender, '@') + 1)", "cloud WHERE source_ip")}
 
 
 class QueryRefused(ValueError):
@@ -14,9 +18,11 @@ class QueryRefused(ValueError):
 
 class Logs:
     def __init__(self, path):
-        self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        self.db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
         self.db.set_authorizer(self._allowed)
-        self.db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1_000_000)  # no query can fill the memory with one huge text
+        self.db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 10_000)  # no query can fill the memory, or keep one function busy for minutes, with a huge text
+        self.db.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 500)
+        self.db.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, 100)
 
     @staticmethod
     def _allowed(action, first, second, *_):
@@ -30,7 +36,7 @@ class Logs:
     def query(self, sql):
         """Returns (column names, rows, whether there were more rows than shown)."""
         stop = time.monotonic() + SECONDS
-        self.db.set_progress_handler(lambda: time.monotonic() > stop, 20_000)
+        self.db.set_progress_handler(lambda: time.monotonic() > stop, 100)
         try:
             cursor = self.db.execute(sql)
             rows = cursor.fetchmany(ROWS + 1)
@@ -41,9 +47,9 @@ class Logs:
         names = [d[0] for d in cursor.description or []]
         return names, [["" if c is None else " ".join(str(c).split())[:CELL] for c in row] for row in rows[:ROWS]], len(rows) > ROWS
 
-    def machine(self, ip):
-        """The name of our own machine with this address, or None."""
-        return next(iter(self.db.execute("SELECT hostname FROM hosts WHERE ip = ?", (ip,)).fetchone() or ()), None)
+    def machine(self, target):
+        """The name of our own machine with this address or name, or None."""
+        return next(iter(self.db.execute("SELECT hostname FROM hosts WHERE ? IN (ip, hostname)", (target,)).fetchone() or ()), None)
 
     def entry(self, event_id):
         """The stored log entry or ticket as text, or None if there is none with this id."""
@@ -51,11 +57,12 @@ class Logs:
         row = table and self.db.execute(f"SELECT * FROM {table} WHERE {'ticket_id' if table == 'tickets' else 'event_id'} = ?", (event_id,)).fetchone()
         return " | ".join(map(str, row)) if row else None
 
-    def exists(self, target):
-        """Is this the name or address of something that appears in the logs?"""
-        checks = ("users WHERE username", "hosts WHERE hostname", "hosts WHERE ip", "auth WHERE username", "auth WHERE source_ip", "cloud WHERE identity",
-                  "network WHERE dest_ip", "network WHERE dest_name", "email WHERE sender", "email WHERE substr(sender, instr(sender, '@') + 1)", "cloud WHERE source_ip")
-        return any(self.db.execute(f"SELECT 1 FROM {c} = ? LIMIT 1", (target,)).fetchone() for c in checks)
+    def fits(self, action, target):
+        """Do the logs know this target, and is it an account, a machine or an address as the step needs it?"""
+        try:
+            return any(self.db.execute(f"SELECT 1 FROM {c} = ? LIMIT 1", (target,)).fetchone() for c in TARGETS.get(action, ()))
+        except sqlite3.Error:  # longer than any name can be
+            return False
 
 
 def as_text(names, rows, more):

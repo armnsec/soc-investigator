@@ -1,12 +1,13 @@
 """python -m soc investigate CASE | evaluate | list"""
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from . import report, score
 from .cases import build
 from .db import Logs
-from .llm import Model, NoReply
+from .llm import BROKEN, Model, NoReply
 from .team import build_team, investigate_case
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,7 +21,7 @@ def write(path, text):
 
 def choose(actions):
     """Ask the person at the keyboard about every step."""
-    return [i for i, a in enumerate(actions) if input(f"{a['action'].replace('_', ' ')} {a['target']}? {a['reason']} [y/N] ").strip().lower() == "y"]
+    return [i for i, a in enumerate(actions) if input(f"{a['action'].replace('_', ' ')} {a['target']}? {a['reason']} [y/N] ").strip().lower() in ("y", "yes")]
 
 
 def respond(action):
@@ -28,7 +29,7 @@ def respond(action):
 
 
 def evaluate(args, cases, models):
-    logs, out, listed = Logs(DATABASE), {}, []
+    logs, out, listed, pages = Logs(DATABASE), {}, [], {}
     plain = build_team(logs, *models, rounds=0, second_opinion=False)
     team = build_team(logs, *models)
     for c in cases:
@@ -43,23 +44,27 @@ def evaluate(args, cases, models):
             out[c.id] = {**score.judge(c, result.get("findings")), "verdict": (result.get("findings") or {}).get("verdict"), "tokens": result["tokens"]}
             print(f"{'right' if out[c.id]['right'] else 'WRONG':6}{c.id:24}{out[c.id]['verdict']}", flush=True)
             continue
-        f, draft = result.get("findings"), result.get("draft")
-        out[c.id] = {**score.judge(c, f), "truth": c.verdict, "draft_right": score.judge(c, draft)["right"], "objection": "ignored" if result["review"].get("ignored") else "yes" if result["review"].get("accept") is False else "no",
-                     "calls": result["calls"], "tokens": result["tokens"], "queries": len(result["queries"]), "removed_by_check": result["dropped"], "findings": f}
-        write(ROOT / "reports" / f"{c.id}.html", report.page(c, result))
+        f, draft, said = result.get("findings"), score.judge(c, result.get("draft")), [*result["messages"], *result.get("second", [])]
+        out[c.id] = {**score.judge(c, f), "truth": c.verdict, "draft_right": draft["right"], "draft_wrong_actions": draft["wrong_actions"], "objection": "not asked" if not result["review"] else "no answer" if result["review"].get("missing") else "ignored" if result["review"].get("ignored") else "yes" if result["review"].get("accept") is False else "no",
+                     "calls": result["calls"], "unusable": sum(m["content"] == BROKEN for m in said), "tokens": result["tokens"], "queries": len(result["queries"]), "removed_by_check": result["dropped"], "findings": f}
+        pages[c.id] = report.page(c, result)
         listed.append((c, f, f"{c.id}.html", out[c.id]["right"]))
         r = out[c.id]
         print(f"{'right' if r['right'] else 'WRONG':6}{c.id:24}{(f or {}).get('verdict', 'none'):13}{(f or {}).get('technique', ''):7}proof {r['proof_found']:.0%}  {sum(r['calls'].values())} calls {r['tokens']} tokens"
               + (f"  objection: {r['objection']}" if r["objection"] != "no" else "") + (f"  wrong actions: {r['wrong_actions']}" if r["wrong_actions"] else ""), flush=True)
+    logs.db.close()
     s = score.summary(list(out.values()))
     print(json.dumps(s))
     for m in models:
         if m.changed:
             print(f"careful: {len(m.changed)} saved replies of {m.name} answer a different question than the one asked now: {m.changed[:3]}")
-    if args.split == "test" and not args.cases:
+        if m.unmarked:
+            print(f"{m.unmarked} of the replies used from {m.name} are older than the fingerprints: a changed question would go unnoticed there")
+    if args.split == "test" and len(out) == len(cases) and not args.cases and not any(m.changed for m in models):  # only a complete and correct run may replace the published one
         write(RESULTS / ("no-queries.json" if args.no_queries else "evaluation.json"), json.dumps({"models": [m.name for m in models], "summary": s, "cases": out}, indent=1, ensure_ascii=False) + "\n")
         if listed:
-            write(ROOT / "reports" / "index.html", report.index(listed))
+            for name, page in {**pages, "index": report.index(listed)}.items():
+                write(ROOT / "reports" / f"{name}.html", page)
 
 
 def main():
@@ -73,7 +78,12 @@ def main():
     p.add_argument("--no-queries", action="store_true", help="comparison: the model answers from the alert and the first look alone")
     p.add_argument("--live", action="store_true", help="ask the models (needs SOC_API_KEY), otherwise use saved replies")
     args = p.parse_args()
-    cases = build(DATABASE)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")  # models use characters that an old Windows console does not know
+    try:
+        cases = build(DATABASE)
+    except PermissionError:
+        raise SystemExit(f"{DATABASE.name} is in use, finish the other soc command first")
     if args.command == "list":
         for c in cases:
             print(f"{c.id:24}{c.severity:8}{c.text}")
@@ -81,7 +91,9 @@ def main():
     models = [Model(name, RECORDINGS, args.live) for name in (args.investigator, args.sceptic)]
     try:
         if args.command == "evaluate":
-            chosen = set(args.cases.split(",")) if args.cases else None
+            chosen = set(args.cases.split(",")) if args.cases else set()
+            if unknown := chosen - {c.id for c in cases}:
+                raise SystemExit(f"unknown case {', '.join(sorted(unknown))}, see: python -m soc list")
             return evaluate(args, [c for c in cases if (c.id in chosen if chosen else c.split == args.split)], models)
         case = next((c for c in cases if c.id == args.case), None)
         if not case:

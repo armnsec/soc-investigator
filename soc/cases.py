@@ -1,6 +1,7 @@
 """Twenty alerts with a known explanation. The truth stays in Python and is never written to the database.
 
-Four cases (split "dev") were used while the prompts were written. The sixteen "test" cases were run once at the end.
+Four cases (split "dev") were used while the prompts were written. The sixteen "test" cases were kept for the end. One of
+them still led to a changed rule, and all were recorded again after that, see "Not completely clean" in the README.
 """
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -100,7 +101,7 @@ def leaver_upload(w):
     pack = w.run(at(5, "19:04"), h, u["username"], "explorer.exe", "7z.exe", r"7z.exe a -p private.7z C:\Temp\Customers", "7-Zip")
     up = w.connect(at(5, "19:21"), h, "chrome.exe", "198.51.100.90", "filedrop.example", 443, 4_800_000_000, 900_000)
     return Case("leaver-upload", "test", M, "Large upload", "medium", f"{h} sent 4.8 GB to filedrop.example.", up, [[leaving], [copy, pack]], [],
-                ("T1567", "T1048", "T1560", "T1039", "T1074", "T1530"), (u["username"], h))
+                ("T1567", "T1048", "T1560", "T1039", "T1074"), (u["username"], h))
 
 
 def leaked_cloud_key(w):
@@ -156,7 +157,7 @@ def pentest_out_of_scope(w):
     entry = w.login(at(8, "22:24:10"), "db_admin", "SRV-DB-01", ip, "DE", "database")
     dump = w.run(at(8, "22:31"), "SRV-DB-01", "db_admin", "sqlservr.exe", "export.exe", "export.exe --table customers --rows all", "Microsoft")
     return Case("pentest-out-of-scope", "test", M, "Attack on a database server", "high", f"120 failed logins as db_admin on SRV-DB-01 from {ip}.",
-                guesses[-1], [[order], [entry, dump]], guesses[:-1], ("T1110", "T1078", "T1190", "T1005", "T1213"), ("db_admin", "SRV-DB-01"))
+                guesses[-1], [[order], [entry, dump]], guesses[:-1], ("T1110", "T1078", "T1005", "T1213"), ("db_admin", "SRV-DB-01"))
 
 
 def vendor_lookalike(w):
@@ -166,7 +167,7 @@ def vendor_lookalike(w):
     ask = w.mail(at(5, "11:14"), fake, f"{u['username']}@northwind.example", "Re: Invoice 8803: please use our new bank account from today")
     answer = w.mail(at(5, "11:32"), f"{u['username']}@northwind.example", fake, "Re: Re: Invoice 8803: account changed, payment goes out on Monday")
     return Case("vendor-lookalike", "test", M, "First mail from a new sender", "medium", f"{fake} wrote to {u['username']} for the first time.", ask, [old, [answer]], [],
-                ("T1566", "T1656", "T1534", "T1583", "T1036"), (fake,))
+                ("T1566", "T1656", "T1657", "T1583", "T1036"), (fake,))
 
 
 # ---------- harmless events that look like attacks ----------

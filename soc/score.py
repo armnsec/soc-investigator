@@ -1,12 +1,15 @@
 """Compare findings with the truth."""
 from math import sqrt
 
+from .world import PARTNERS
+
 
 def judge(case, findings):
     f = findings or {"verdict": "none", "technique": "", "evidence": [], "actions": []}
     cited, related = {e["event_id"] for e in f["evidence"]}, case.related()
     ids = [{r.get("event_id") or r.get("ticket_id") for r in group} for group in case.proof]
     hostile = {str(r.get(k)) for g in [[case.event], case.context, *case.proof] for r in g for k in ("source_ip", "dest_ip", "dest_name", "sender")}
+    hostile = {h for h in hostile if h not in PARTNERS and not h.endswith("@northwind.example")}  # the proof can contain mails of the victims
     hostile |= {h.split("@")[1] for h in hostile if "@" in h}  # the whole mail domain may be blocked too
     attack, targets = case.verdict == "malicious", {a["target"] for a in f["actions"]}
     done = {t for t in case.targets if targets & {t, t.split("@")[-1]}}

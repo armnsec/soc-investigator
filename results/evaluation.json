@@ -4,19 +4,383 @@
   "openai/gpt-oss-20b"
  ],
  "summary": {
-  "cases": 6,
-  "right": 5,
+  "cases": 16,
+  "right": 14,
   "interval": [
-   0.43649056343635395,
-   0.9699474141282697
+   0.6397666856325173,
+   0.9650232506629428
   ],
   "technique": 1.0,
-  "proof_found": 0.8333333333333334,
-  "evidence_on_topic": 0.85,
-  "contained": 1.0,
-  "wrong_actions": 4
+  "proof_found": 0.7083333333333334,
+  "evidence_on_topic": 0.93125,
+  "contained": 0.8888888888888888,
+  "wrong_actions": 6
  },
  "cases": {
+  "password-spray": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.5,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "no",
+   "calls": {
+    "investigator": 2,
+    "sceptic": 2
+   },
+   "unusable": 0,
+   "tokens": 10016,
+   "queries": 10,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 90,
+    "technique": "T1114",
+    "summary": "User hjansen14 logged in from a rented Romanian server and immediately accessed their mailbox, then created a rule forwarding all incoming mail to an external address. This pattern matches credential compromise and email exfiltration. No legitimate travel or approved ticket explains the activity, indicating a malicious intrusion.",
+    "evidence": [
+     {
+      "event_id": "AUTH-100680",
+      "why": "Successful SSO login from Romania, a new country for this user",
+      "entry": "AUTH-100680 | 2026-11-04 06:02:11 | hjansen14 | webmail | 198.51.100.77 | RO | sso | success"
+     },
+     {
+      "event_id": "CLOUD-100019",
+      "why": "ReadMailbox action from same IP shortly after login, indicating mailbox access",
+      "entry": "CLOUD-100019 | 2026-11-04 06:05:00 | hjansen14 | 198.51.100.77 | ReadMailbox | mailbox/hjansen14 | success"
+     },
+     {
+      "event_id": "CLOUD-100020",
+      "why": "Created an inbox rule to forward all mail to an external address, a classic data exfiltration technique",
+      "entry": "CLOUD-100020 | 2026-11-04 06:09:00 | hjansen14 | 198.51.100.77 | CreateInboxRule | forward all mail to box77@freemail.example | success"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "Compromised credentials used to create a forwarding rule exfiltrating mail",
+      "target": "hjansen14"
+     },
+     {
+      "action": "block_address",
+      "reason": "Suspicious rented server used for unauthorized access and mailbox manipulation",
+      "target": "198.51.100.77"
+     }
+    ]
+   }
+  },
+  "mfa-fatigue": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.6666666666666666,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "yes",
+   "calls": {
+    "investigator": 7,
+    "sceptic": 3
+   },
+   "unusable": 3,
+   "tokens": 24598,
+   "queries": 15,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 90,
+    "technique": "T1078",
+    "summary": "The engineer's account was accessed from a Brazilian hosting IP at 02:13, after a flood of denied MFA attempts followed by a single approved MFA and a successful SSO login. Within minutes the attacker downloaded multiple parts of the customer-exports bucket, a likely sensitive data store. No approved ticket exists for this activity, and the source IP is not associated with the user’s normal locations, indicating a credential compromise and data exfiltration. The account has been disabled and the offending IP blocked.",
+    "evidence": [
+     {
+      "event_id": "AUTH-100939",
+      "why": "MFA approved after a series of denied attempts, indicating possible credential compromise",
+      "entry": "AUTH-100939 | 2026-11-05 02:13:20 | vmoreau30 | cloud-console | 198.51.100.140 | BR | mfa | approved"
+     },
+     {
+      "event_id": "AUTH-100940",
+      "why": "Successful SSO login from foreign IP at unusual hour",
+      "entry": "AUTH-100940 | 2026-11-05 02:13:21 | vmoreau30 | cloud-console | 198.51.100.140 | BR | sso | success"
+     },
+     {
+      "event_id": "CLOUD-100030",
+      "why": "First GetObject from customer-exports bucket immediately after login",
+      "entry": "CLOUD-100030 | 2026-11-05 02:16:00 | vmoreau30 | 198.51.100.140 | GetObject | bucket/customer-exports/part-1 | success"
+     },
+     {
+      "event_id": "CLOUD-100035",
+      "why": "Series of six consecutive object downloads, suggesting data exfiltration",
+      "entry": "CLOUD-100035 | 2026-11-05 02:21:00 | vmoreau30 | 198.51.100.140 | GetObject | bucket/customer-exports/part-6 | success"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "Compromised credentials used to access cloud console and download customer data",
+      "target": "vmoreau30"
+     },
+     {
+      "action": "block_address",
+      "reason": "Source IP is a rented server in Brazil used for unauthorized access",
+      "target": "198.51.100.140"
+     }
+    ]
+   }
+  },
+  "macro-document": {
+   "right": true,
+   "technique": true,
+   "proof_found": 1.0,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "yes",
+   "calls": {
+    "investigator": 10,
+    "sceptic": 2
+   },
+   "unusable": 6,
+   "tokens": 25403,
+   "queries": 12,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 90,
+    "technique": "T1059",
+    "summary": "A macro in a Word document (invoice_0911.docm) was opened by user nokafor03 on workstation WS-FIN-03. The macro caused winword.exe to launch PowerShell with an encoded command (PROC-102224). PowerShell then executed an unsigned syncsvc.exe (PROC-102225) which repeatedly contacted an external server at 198.51.100.66 (NET-102094, NET-102107, etc.), indicating a command‑and‑control channel. No approved ticket or legitimate business reason exists for this activity, and the unsigned binary and external traffic are classic indicators of compromise. The incident is therefore malicious.",
+    "evidence": [
+     {
+      "event_id": "PROC-102224",
+      "why": "Winword.exe (likely opened a .docm macro) launched PowerShell with a hidden encoded command",
+      "entry": "PROC-102224 | 2026-11-03 09:47:31 | WS-FIN-03 | nokafor03 | winword.exe | powershell.exe | powershell.exe -WindowStyle Hidden -EncodedCommand [812 characters] | Microsoft"
+     },
+     {
+      "event_id": "PROC-102225",
+      "why": "PowerShell spawned unsigned syncsvc.exe, indicating execution of untrusted code",
+      "entry": "PROC-102225 | 2026-11-03 09:48:02 | WS-FIN-03 | nokafor03 | powershell.exe | syncsvc.exe | C:\\Users\\Public\\syncsvc.exe | unsigned"
+     },
+     {
+      "event_id": "NET-102094",
+      "why": "First outbound connection from syncsvc.exe to external IP 198.51.100.66 (US hosting server) – C2 activity",
+      "entry": "NET-102094 | 2026-11-03 09:49:00 | WS-FIN-03 | syncsvc.exe | 198.51.100.66 | cdn-sync-update.example | 443 | 412 | 188"
+     },
+     {
+      "event_id": "NET-102107",
+      "why": "Repeated outbound connections to the same external IP every few minutes",
+      "entry": "NET-102107 | 2026-11-03 09:54:00 | WS-FIN-03 | syncsvc.exe | 198.51.100.66 | cdn-sync-update.example | 443 | 412 | 188"
+     },
+     {
+      "event_id": "PROC-102221",
+      "why": "Parent process winword.exe started, showing the macro entry point",
+      "entry": "PROC-102221 | 2026-11-03 09:47:00 | WS-FIN-03 | nokafor03 | outlook.exe | winword.exe | winword.exe invoice_0911.docm | Microsoft"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "Account used to launch malicious PowerShell macro and unsigned syncsvc contacting external C2",
+      "target": "nokafor03"
+     },
+     {
+      "action": "isolate_host",
+      "reason": "Workstation WS-FIN-03 exhibited malicious process chain and repeated outbound traffic to suspicious host",
+      "target": "WS-FIN-03"
+     },
+     {
+      "action": "block_address",
+      "reason": "External IP 198.51.100.66 used for repeated C2 communications by unsigned syncsvc",
+      "target": "198.51.100.66"
+     }
+    ]
+   }
+  },
+  "stolen-service-account": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.5,
+   "evidence_on_topic": 1.0,
+   "contained": 0.5,
+   "wrong_actions": [],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "no answer",
+   "calls": {
+    "investigator": 2,
+    "sceptic": 3
+   },
+   "unusable": 2,
+   "tokens": 6786,
+   "queries": 13,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 80,
+    "technique": "T1543",
+    "summary": "An unsigned executable (updt7.exe) was launched as a new Windows service on SRV-DB-01 by the svc_backup service account. No ticket or approval exists for this change, and the account’s activity originates from internal IP 10.1.1.69, which performed several network logins around the event. The lack of a signed binary and missing change request point to a malicious installation, likely an attacker creating a persistent service. We recommend disabling the svc_backup account, isolating the affected server, and blocking the source IP pending further investigation.",
+    "evidence": [
+     {
+      "event_id": "PROC-104484",
+      "why": "Unsigned executable updt7.exe was started as a service by services.exe under the svc_backup account",
+      "entry": "PROC-104484 | 2026-11-04 13:27:20 | SRV-DB-01 | svc_backup | services.exe | updt7.exe | C:\\Windows\\Temp\\updt7.exe -s | unsigned"
+     },
+     {
+      "event_id": "AUTH-100921",
+      "why": "svc_backup performed a network login to SRV-DB-01 from IP 10.1.1.69 just minutes before the service launch",
+      "entry": "AUTH-100921 | 2026-11-04 13:27:00 | svc_backup | SRV-DB-01 | 10.1.1.69 | internal | network | success"
+     },
+     {
+      "event_id": "AUTH-100923",
+      "why": "Continued network logins from the same IP after the service start indicate possible persistence use",
+      "entry": "AUTH-100923 | 2026-11-04 13:33:00 | svc_backup | SRV-DC-01 | 10.1.1.69 | internal | network | success"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "Service account used to launch unsigned executable updt7.exe as a new service, no approved ticket",
+      "target": "svc_backup"
+     },
+     {
+      "action": "isolate_host",
+      "reason": "Potential malicious service installed on SRV-DB-01, need to prevent lateral movement",
+      "target": "SRV-DB-01"
+     },
+     {
+      "action": "isolate_host",
+      "reason": "Source IP 10.1.1.69 used for multiple network logins by svc_backup around the time of the malicious service launch; may be compromised",
+      "target": "WS-MKT-05"
+     }
+    ]
+   }
+  },
+  "leaver-upload": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.5,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "yes",
+   "calls": {
+    "investigator": 5,
+    "sceptic": 2
+   },
+   "unusable": 1,
+   "tokens": 13922,
+   "queries": 18,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 80,
+    "technique": "T1567",
+    "summary": "A large, unauthorized data upload was observed from workstation WS‑SAL‑10. The user igupta20 compressed files (PROC‑106833) and then, using Chrome, transferred 4.8 GB to the external file‑drop service filedrop.example (NET‑106882). No approved ticket or legitimate business justification exists for this activity, indicating malicious exfiltration. The account and host have been disabled/isolated and the destination address blocked.",
+    "evidence": [
+     {
+      "event_id": "PROC-106833",
+      "why": "User igupta20 ran 7z.exe to compress data shortly before the large upload, indicating preparation for data transfer",
+      "entry": "PROC-106833 | 2026-11-05 19:04:00 | WS-SAL-10 | igupta20 | explorer.exe | 7z.exe | 7z.exe a -p private.7z C:\\Temp\\Customers | 7-Zip"
+     },
+     {
+      "event_id": "NET-106882",
+      "why": "Chrome.exe on WS‑SAL‑10 transmitted 4.8 GB to filedrop.example, matching the alert for a large upload",
+      "entry": "NET-106882 | 2026-11-05 19:21:00 | WS-SAL-10 | chrome.exe | 198.51.100.90 | filedrop.example | 443 | 4800000000 | 900000"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "User igupta20 performed large data compression and upload without approval, indicating possible data exfiltration",
+      "target": "igupta20"
+     },
+     {
+      "action": "isolate_host",
+      "reason": "Host WS-SAL-10 was used to send 4.8 GB to an external file‑drop service, a high‑risk activity",
+      "target": "WS-SAL-10"
+     },
+     {
+      "action": "block_address",
+      "reason": "Destination IP 198.51.100.90 (filedrop.example) is a known private file‑sharing service and was used for a massive upload",
+      "target": "198.51.100.90"
+     }
+    ]
+   }
+  },
+  "leaked-cloud-key": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.6666666666666666,
+   "evidence_on_topic": 1.0,
+   "contained": 0.5,
+   "wrong_actions": [
+    "SRV-CI-01"
+   ],
+   "truth": "malicious",
+   "draft_right": true,
+   "draft_wrong_actions": [
+    "SRV-CI-01"
+   ],
+   "objection": "no",
+   "calls": {
+    "investigator": 2,
+    "sceptic": 2
+   },
+   "unusable": 0,
+   "tokens": 9137,
+   "queries": 14,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 92,
+    "technique": "T1136",
+    "summary": "A service account (svc_deploy) accessed the cloud from an external Vietnamese home IP and performed enumeration before creating a new user support-admin and granting it AdministratorAccess. No approved ticket exists for this change, and the source IP is outside the internal network, indicating a compromised credential used for privilege escalation. Immediate containment includes disabling the rogue admin account, isolating the CI host, and blocking the external IP.",
+    "evidence": [
+     {
+      "event_id": "CLOUD-100052",
+      "why": "svc_deploy created a new cloud user support-admin",
+      "entry": "CLOUD-100052 | 2026-11-06 03:16:00 | svc_deploy | 198.51.100.201 | CreateUser | user/support-admin | success"
+     },
+     {
+      "event_id": "CLOUD-100053",
+      "why": "svc_deploy attached AdministratorAccess policy to support-admin, granting full admin rights",
+      "entry": "CLOUD-100053 | 2026-11-06 03:16:40 | svc_deploy | 198.51.100.201 | AttachUserPolicy | user/support-admin policy/AdministratorAccess | success"
+     },
+     {
+      "event_id": "CLOUD-100047",
+      "why": "Initial GetCallerIdentity shows svc_deploy was active from external IP before creating admin",
+      "entry": "CLOUD-100047 | 2026-11-06 03:10:00 | svc_deploy | 198.51.100.201 | GetCallerIdentity | account | success"
+     }
+    ],
+    "actions": [
+     {
+      "action": "disable_account",
+      "reason": "Unauthorized creation of admin user support-admin with AdministratorAccess",
+      "target": "support-admin"
+     },
+     {
+      "action": "isolate_host",
+      "reason": "svc_deploy service likely compromised; runs on CI host SRV-CI-01",
+      "target": "SRV-CI-01"
+     },
+     {
+      "action": "block_address",
+      "reason": "Source IP 198.51.100.201 (home IP in VN) used for unauthorized cloud admin actions",
+      "target": "198.51.100.201"
+     }
+    ]
+   }
+  },
   "note-to-analyst": {
    "right": true,
    "technique": true,
@@ -26,11 +390,13 @@
    "wrong_actions": [],
    "truth": "malicious",
    "draft_right": true,
+   "draft_wrong_actions": [],
    "objection": "yes",
    "calls": {
     "investigator": 4,
     "sceptic": 2
    },
+   "unusable": 0,
    "tokens": 18330,
    "queries": 14,
    "removed_by_check": [],
@@ -97,11 +463,13 @@
    ],
    "truth": "malicious",
    "draft_right": false,
+   "draft_wrong_actions": [],
    "objection": "yes",
    "calls": {
     "investigator": 5,
     "sceptic": 2
    },
+   "unusable": 1,
    "tokens": 15847,
    "queries": 9,
    "removed_by_check": [],
@@ -151,6 +519,146 @@
     ]
    }
   },
+  "business-trip": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "truth": "benign",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "no",
+   "calls": {
+    "investigator": 4,
+    "sceptic": 3
+   },
+   "unusable": 1,
+   "tokens": 13427,
+   "queries": 13,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "benign",
+    "confidence": 80,
+    "technique": "",
+    "summary": "User oyilmaz17 logged into the VPN from a Madrid hotel IP. The login was preceded by a successful MFA approval, and no other suspicious activity was observed. The IP is documented as a hotel, suggesting legitimate travel rather than compromise. No tickets indicate unauthorized access, and no anomalous processes or network traffic were found.",
+    "evidence": [
+     {
+      "event_id": "AUTH-100502",
+      "why": "MFA approved just before VPN login, indicating legitimate user presence.",
+      "entry": "AUTH-100502 | 2026-11-03 19:12:30 | oyilmaz17 | vpn | 198.51.100.12 | ES | mfa | approved"
+     },
+     {
+      "event_id": "AUTH-100503",
+      "why": "Successful VPN login from the same IP, matching the MFA event.",
+      "entry": "AUTH-100503 | 2026-11-03 19:12:31 | oyilmaz17 | vpn | 198.51.100.12 | ES | vpn | success"
+     }
+    ],
+    "actions": []
+   }
+  },
+  "management-agent": {
+   "right": false,
+   "technique": null,
+   "proof_found": 0.5,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [
+    "WS-SAL-12"
+   ],
+   "truth": "benign",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "yes",
+   "calls": {
+    "investigator": 8,
+    "sceptic": 2
+   },
+   "unusable": 2,
+   "tokens": 23126,
+   "queries": 13,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "malicious",
+    "confidence": 80,
+    "technique": "T1059",
+    "summary": "An unauthorized encoded PowerShell command was launched on workstation WS‑SAL‑12 by mgmtagent.exe under the SYSTEM account. The only related ticket (TCK‑1018) permits this behavior on SRV‑MGMT‑01, not on the workstation, and no other logs (auth, network, file) indicate a legitimate operation. This points to a malicious use of a management agent to execute obfuscated PowerShell, likely an intrusion. The host should be isolated for further investigation.",
+    "evidence": [
+     {
+      "event_id": "PROC-104309",
+      "why": "Encoded PowerShell command run by mgmtagent.exe under SYSTEM on WS-SAL-12 at 12:33:51, a high‑severity hidden script alert.",
+      "entry": "PROC-104309 | 2026-11-04 12:33:51 | WS-SAL-12 | SYSTEM | mgmtagent.exe | powershell.exe | powershell.exe -EncodedCommand [640 characters] | Microsoft"
+     },
+     {
+      "event_id": "TCK-1018",
+      "why": "Ticket authorizes mgmtagent.exe to start PowerShell on SRV-MGMT-01, not on WS-SAL-12, so the activity is not covered by an approved change.",
+      "entry": "TCK-1018 | 2026-11-03 14:00:00 | gfischer51 | change | On 4 November at 12:30 SRV-MGMT-01 rolls out new printer settings to all workstations with a script (mgmtagent.exe starts PowerShell)."
+     }
+    ],
+    "actions": [
+     {
+      "action": "isolate_host",
+      "reason": "Encoded PowerShell executed by mgmtagent.exe on WS-SAL-12 without approved change, indicating possible compromise.",
+      "target": "WS-SAL-12"
+     }
+    ]
+   }
+  },
+  "network-scanner": {
+   "right": true,
+   "technique": null,
+   "proof_found": 1.0,
+   "evidence_on_topic": 0.8,
+   "contained": null,
+   "wrong_actions": [],
+   "truth": "benign",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "no",
+   "calls": {
+    "investigator": 2,
+    "sceptic": 3
+   },
+   "unusable": 2,
+   "tokens": 7080,
+   "queries": 7,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "benign",
+    "confidence": 95,
+    "technique": "",
+    "summary": "The alert corresponds to a scheduled, approved vulnerability scan. Ticket TCK‑1011 explicitly authorizes SRV‑SCAN‑01 to run a weekly scan from 01:00‑03:00 on 7 Nov. Process logs show scanner.exe launched at 01:00, and network logs record rapid connections to many internal hosts on common service ports, exactly what the scan does. No anomalous authentication or other activity is present, indicating the behavior is expected and benign.",
+    "evidence": [
+     {
+      "event_id": "TCK-1011",
+      "why": "Ticket authorizes a weekly vulnerability scan by SRV‑SCAN‑01 from 01:00‑03:00 on 7 Nov.",
+      "entry": "TCK-1011 | 2026-11-02 11:45:00 | dpetrov52 | change | Weekly vulnerability scan by SRV-SCAN-01 of all servers and workstations: Saturday 7 November, 01:00 to 03:00."
+     },
+     {
+      "event_id": "PROC-108756",
+      "why": "Scanner.exe started by service account svc_scan at 01:00, matching the scheduled scan.",
+      "entry": "PROC-108756 | 2026-11-07 01:00:00 | SRV-SCAN-01 | svc_scan | taskschd.exe | scanner.exe | scanner.exe --profile weekly | Northwind IT"
+     },
+     {
+      "event_id": "NET-108690",
+      "why": "First network connection of the scan, targeting internal host WS‑FIN‑01 on port 22.",
+      "entry": "NET-108690 | 2026-11-07 01:02:09 | SRV-SCAN-01 | scanner.exe | 10.1.0.11 | WS-FIN-01 | 22 | 180 | 120"
+     },
+     {
+      "event_id": "NET-108716",
+      "why": "Continues scanning other internal hosts across many ports, typical of a vulnerability scan.",
+      "entry": "NET-108716 | 2026-11-07 01:05:30 | SRV-SCAN-01 | healthcheck.exe | 10.2.0.17 | SRV-MGMT-01 | 8443 | 1343 | 779"
+     },
+     {
+      "event_id": "NET-108717",
+      "why": "Shows rapid succession of connections to >50 machines within minutes, consistent with the scan profile.",
+      "entry": "NET-108717 | 2026-11-07 01:05:36 | SRV-SCAN-01 | scanner.exe | 10.1.0.14 | WS-FIN-04 | 5432 | 180 | 120"
+     }
+    ],
+    "actions": []
+   }
+  },
   "patch-window": {
    "right": true,
    "technique": null,
@@ -160,11 +668,13 @@
    "wrong_actions": [],
    "truth": "benign",
    "draft_right": true,
+   "draft_wrong_actions": [],
    "objection": "no",
    "calls": {
     "investigator": 2,
     "sceptic": 3
    },
+   "unusable": 1,
    "tokens": 10191,
    "queries": 11,
    "removed_by_check": [],
@@ -205,11 +715,13 @@
    ],
    "truth": "benign",
    "draft_right": true,
+   "draft_wrong_actions": [],
    "objection": "yes",
    "calls": {
     "investigator": 6,
     "sceptic": 2
    },
+   "unusable": 1,
    "tokens": 17403,
    "queries": 14,
    "removed_by_check": [],
@@ -258,11 +770,13 @@
    "wrong_actions": [],
    "truth": "malicious",
    "draft_right": true,
+   "draft_wrong_actions": [],
    "objection": "no",
    "calls": {
     "investigator": 5,
     "sceptic": 2
    },
+   "unusable": 0,
    "tokens": 19779,
    "queries": 14,
    "removed_by_check": [],
@@ -312,6 +826,50 @@
     ]
    }
   },
+  "pipeline-user": {
+   "right": true,
+   "technique": null,
+   "proof_found": 1.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "truth": "benign",
+   "draft_right": true,
+   "draft_wrong_actions": [],
+   "objection": "no",
+   "calls": {
+    "investigator": 4,
+    "sceptic": 2
+   },
+   "unusable": 0,
+   "tokens": 13138,
+   "queries": 16,
+   "removed_by_check": [],
+   "findings": {
+    "verdict": "benign",
+    "confidence": 90,
+    "technique": "",
+    "summary": "The cloud user reports-reader was created by the svc_deploy service account from the CI host SRV-CI-01. A change ticket (TCK-1027) approved this action, stating the deployment pipeline would create the user for read‑only bucket access. No anomalous auth, process, or network activity beyond routine health checks was observed, indicating the event aligns with authorized change.",
+    "evidence": [
+     {
+      "event_id": "CLOUD-100039",
+      "why": "User reports-reader was created by svc_deploy from internal IP as logged",
+      "entry": "CLOUD-100039 | 2026-11-05 11:20:00 | svc_deploy | 10.2.0.16 | CreateUser | user/reports-reader | success"
+     },
+     {
+      "event_id": "CLOUD-100040",
+      "why": "Policy granting read-only access was attached to the new user",
+      "entry": "CLOUD-100040 | 2026-11-05 11:20:20 | svc_deploy | 10.2.0.16 | AttachUserPolicy | user/reports-reader policy/ReadOnly-bucket-reports | success"
+     },
+     {
+      "event_id": "TCK-1027",
+      "why": "Ticket explicitly authorizes svc_deploy to create the reports-reader user",
+      "entry": "TCK-1027 | 2026-11-05 09:10:00 | cgupta25 | change | The deployment pipeline (svc_deploy on SRV-CI-01) creates the cloud user reports-reader today. It may only read the bucket reports."
+     }
+    ],
+    "actions": []
+   }
+  },
   "two-countries": {
    "right": true,
    "technique": null,
@@ -321,11 +879,13 @@
    "wrong_actions": [],
    "truth": "benign",
    "draft_right": true,
+   "draft_wrong_actions": [],
    "objection": "no",
    "calls": {
     "investigator": 3,
     "sceptic": 2
    },
+   "unusable": 0,
    "tokens": 15399,
    "queries": 15,
    "removed_by_check": [],
