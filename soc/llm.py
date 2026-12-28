@@ -84,9 +84,9 @@ class Model:
                 full = data["choices"][0]["message"]
                 message = {"role": "assistant", "content": full.get("content") or ""}
                 if full.get("tool_calls"):
-                    message["tool_calls"] = [{"id": c["id"], "type": "function", "function": {k: c["function"][k] for k in ("name", "arguments")}}
-                                             for c in full["tool_calls"]]
-                return {"message": clean(message), "tokens": data["usage"]["total_tokens"]}
+                    message["tool_calls"] = [{"id": c.get("id") or f"call_{i}", "type": "function", "function": {k: c.get("function", {}).get(k) or "" for k in ("name", "arguments")}}
+                                             for i, c in enumerate(full["tool_calls"])]  # not every service fills in every field
+                return {"message": clean(message), "tokens": (data.get("usage") or {}).get("total_tokens", 0)}
             if r.status_code == 400 and "tool_use_failed" in r.text:  # the model wrote a tool call that is not valid JSON
                 return {"message": {"role": "assistant", "content": BROKEN}, "tokens": 0}
             if r.status_code != 429 and r.status_code < 500:

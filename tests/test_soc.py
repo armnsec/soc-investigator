@@ -38,7 +38,7 @@ class Script:
         self.answers, self.asked = list(answers), []
 
     def reply(self, run, step, messages, tools, tool_choice="auto"):
-        self.asked.append((messages, tool_choice))
+        self.asked.append((messages, tool_choice, [t["function"]["name"] for t in tools]))
         return {"message": self.answers.pop(0), "tokens": 100}
 
 
@@ -240,6 +240,13 @@ def test_endless_queries_are_cut_off(world):
     assert len(a.asked) <= team.QUERY_ROUNDS + 6 and a.asked[team.QUERY_ROUNDS][1]["function"]["name"] == "submit_findings" and "findings" not in result
 
 
+def test_without_queries_only_an_answer_is_offered(world):
+    hit, model = world[0]["password-spray"].event["event_id"], Script(submit("malicious", "AUTH-999999"), submit("malicious", world[0]["password-spray"].event["event_id"]))
+    result = team.investigate_case(team.build_team(world[1], model, model, rounds=0, second_opinion=False), world[0]["password-spray"])
+    assert [tools for *_, tools in model.asked] == [["submit_findings"]] * 2 and "run_queries" not in model.asked[0][0][0]["content"]
+    assert [e["event_id"] for e in result["findings"]["evidence"]] == [hit]
+
+
 def test_broken_tool_calls_do_not_stop_the_team(world):
     hit = world[0]["password-spray"].event["event_id"]
     broken = {"role": "assistant", "content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "run_queries", "arguments": "{oops"}}]}
@@ -291,7 +298,7 @@ def test_only_what_was_in_a_request_counts_as_seen(world):
     result, a, _ = investigate(world, case.id, [many, submit("malicious", "PROC-100021"), submit("malicious", case.event["event_id"])], [ACCEPT])
     sent = json.dumps(a.asked[1][0])
     assert logs.entry("PROC-100021") and ("PROC-100021" in sent) == ("PROC-100021" in result["shown"])
-    assert len(result["seen"]) > len(result["shown"]) and all(i in json.dumps([m for m, _ in a.asked]) for i in result["shown"])
+    assert len(result["seen"]) > len(result["shown"]) and all(i in json.dumps([m for m, *_ in a.asked]) for i in result["shown"])
     hidden = next(i for i in result["seen"] if i not in result["shown"])
     named = ask(long.format("'y'", 0))  # writing an id into the purpose does not show its entry
     named["tool_calls"][0]["function"]["arguments"] = json.dumps({"queries": [{"purpose": f"about {hidden}", "sql": "SELECT 1"}]})
@@ -357,6 +364,9 @@ def test_saved_replies(tmp_path, monkeypatch):
     assert replay.reply("a/sceptic", 1, [{"role": "user", "content": "other"}], []) and replay.changed == [("a/sceptic", 1)]
     with pytest.raises(NoReply):
         replay.reply("a/sceptic", 2, [], [])
+    sparse = httpx.Response(200, json={"choices": [{"message": {"tool_calls": [{"function": {"name": "decide"}}]}}]})
+    bare = Model("bare", tmp_path, live=True, transport=httpx.MockTransport(lambda r: sparse)).reply("a", 1, [], [])
+    assert bare["tokens"] == 0 and bare["message"]["tool_calls"][0] == {"id": "call_0", "type": "function", "function": {"name": "decide", "arguments": ""}}
     asked = []
     again = Model("m", tmp_path, live=True, transport=httpx.MockTransport(lambda r: asked.append(r) or answer))
     assert again.reply("a/sceptic", 1, [], []) and not asked

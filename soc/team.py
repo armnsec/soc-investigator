@@ -38,9 +38,12 @@ INVESTIGATOR = """You are a security analyst. Find out what really happened behi
 - A ticket only explains an event if user, machine, address, action and time all fit.
 - Prove your conclusion with event ids (ticket ids count too). Always select event_id: only ids that you have seen in a result are accepted.
 - Propose containment only for an attack: every account and machine that is affected, nothing else.
-- Use `run_queries` with several queries at once. After at most {rounds} rounds you have to call `submit_findings`.
+- {ending}
 
 """ + RULES
+
+ENDING = "Use `run_queries` with several queries at once. After at most {rounds} rounds you have to call `submit_findings`."
+NO_QUERIES = "You cannot ask for more data. Call `submit_findings` now with what you know."
 
 SCEPTIC = """You are the second security analyst. A colleague has explained an alert. Try to prove the explanation wrong: is there a
 harmless explanation for a supposed attack, or did the colleague trust something that does not fit (a ticket for another time,
@@ -170,7 +173,7 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
             f"SELECT '{table}' AS table_name, COUNT(*) AS events, MIN(time) AS first, MAX(time) AS last FROM {table} WHERE ({' OR '.join(f'{c} IN ({names})' for c in columns)}) "
             f"AND time BETWEEN datetime('{quoted['time']}', '-1 hour') AND datetime('{quoted['time']}', '+1 hour')" for table, columns in PLACES.items())))
         return {"seen": state["seen"], "queries": state["queries"], "calls": {"investigator": 0, "sceptic": 0}, "tokens": 0, "dropped": [], "returned": False, "review": {}, "shown": [e["event_id"]],
-                "messages": [{"role": "system", "content": INVESTIGATOR.format(rounds=rounds, schema=SCHEMA)}, {"role": "user", "content": "\n\n".join(parts)}]}
+                "messages": [{"role": "system", "content": INVESTIGATOR.format(ending=ENDING.format(rounds=rounds) if rounds else NO_QUERIES, schema=SCHEMA)}, {"role": "user", "content": "\n\n".join(parts)}]}
 
     def ask(state, role, model, messages, tools, forced=None):
         calls = {**state["calls"], role: state["calls"][role] + 1}
@@ -186,7 +189,8 @@ def build_team(logs, investigator, sceptic, respond=None, rounds=QUERY_ROUNDS, s
     def investigate(state):
         used = state["calls"]["investigator"]
         limit = rounds + 3 * bool(state["review"]) + state["returned"]
-        message, cost = ask(state, "investigator", investigator, state["messages"], [RUN, SUBMIT], "submit_findings" if used >= limit else None)
+        # without queries only one tool is offered: a model that sees `run_queries` calls it again and again and gives no answer
+        message, cost = ask(state, "investigator", investigator, state["messages"], [RUN, SUBMIT] if rounds else [SUBMIT], "submit_findings" if used >= limit else None)
         call, name, arguments = _arguments(message, "run_queries", "submit_findings")
         update = {**cost, "messages": [*state["messages"], message]}
         if name == "submit_findings":

@@ -37,6 +37,7 @@ The agents see only the alert and the logs. The true answer is used for grading 
 |---|---|
 | **The whole team** | **14 of 16** |
 | The first agent alone, before the second analyst | 15 of 16 |
+| The first agent without any query, from the alert and the first look alone | 10 of 16 |
 | Rule: every alert is an attack | 9 of 16 |
 | Rule: severity "high" is an attack | 9 of 16 |
 
@@ -78,8 +79,11 @@ In `note-to-analyst` the second analyst believed the attacker. It took the messa
 
 **Is the second analyst worth it?** It objected in 7 of 16 cases, and in 6 of them the first agent had been right. It corrected 1 wrong answer (`vendor-lookalike`). It talked the first agent out of 2 right answers (`management-agent` and `pentest-in-scope`). So in this test it did more harm than good. With so few cases that can be chance. In `stolen-service-account` it gave no usable answer at all, so nobody checked that conclusion. In `macro-document` the first agent gave none after the objection, so its first answer was kept.
 
-**What do the queries add?** The comparison without any query (`python -m soc evaluate --no-queries`) is not finished, because the free API has a daily limit. In the 6 cases recorded so far, all of them attacks, the first agent
-got every verdict right from the alert and the first look alone. So it is still open how much the queries improve the verdict. They do add proof: 64 % instead of 6 % in these 6 cases. Without queries it can only point to the entry of the alert itself, so more was not possible there.
+**What do the queries add?** Without any query (`python -m soc evaluate --no-queries`) the first agent is right in 10 of 16 cases instead of 15, and in no case is it better. It calls two attacks harmless
+(`note-to-analyst` and `pentest-out-of-scope`), cannot decide `pipeline-user` and `vendor-lookalike`, and gives no usable answer in two cases. There the check sent its first answer back because it wanted to block an address without
+knowing one, and the next five replies were broken tool calls. That first answer was "attack" both times, which is right for `macro-document` and wrong for `management-agent`. So a milder count would be 11 of 16.
+The queries also bring the proof: without them the report cites 2 % of it, with them the team cites 71 %. 5 changed cases are few: a difference like this comes up by chance about once in 16 tries.
+An earlier recording of this comparison was thrown away before it was complete, because the model was still offered the query tool there and called it again and again.
 
 An investigation takes 7 model calls, 13 queries (about 4 of them are the fixed first look) and at least 15,000 tokens on average. 20 of the 108 replies were broken tool calls, and their tokens are not counted.
 The check in the code refused one invented id, in `business-trip`, and the agent then left it out.
@@ -88,7 +92,7 @@ The check in the code refused one invented id, in `business-trip`, and the agent
 and in `stolen-service-account` three of the four servers with the malicious program are not isolated.
 
 **Not completely clean:** the test case `leaver-upload` went wrong at first, and after that a rule was changed: an objection counts only if it names log entries. So this case is no
-longer independent. All cases were then recorded again with the final rules. The recordings are in this repository, so `python -m soc evaluate` repeats every number without a key.
+longer independent. All cases were then recorded again with the final rules. The recordings are in this repository. So `python -m soc evaluate` repeats the numbers of the team without a key. With `--no-queries` it repeats the numbers of the comparison.
 
 ## What protects against a wrong answer
 
@@ -126,8 +130,8 @@ each alert was judged by one of them, with all logs, but with numbers instead of
 ## Try it
 
 Tested with Python 3.14. No API key is needed to repeat the published run: all replies of the models are saved in `recordings/`, while every database query, check and
-report really runs again. A reply is saved with a fingerprint of its question, so the program says if a question has changed since then. 23 of the 108 replies are older than these
-fingerprints, and there a change would go unnoticed. The four cases that were used to write the instructions have no recording.
+report really runs again. A reply is saved with a fingerprint of its question, so the program says if a question has changed since then. 23 of the 108 replies of the team are older than these
+fingerprints, and there a change would go unnoticed. The 36 replies of the comparison without queries all have a fingerprint. The four cases that were used to write the instructions have no recording.
 
 ```bash
 pip install -r requirements.txt

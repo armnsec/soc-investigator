@@ -1,0 +1,181 @@
+{
+ "models": [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b"
+ ],
+ "summary": {
+  "cases": 16,
+  "right": 10,
+  "interval": [
+   0.3864064709793481,
+   0.815190174452472
+  ],
+  "technique": 0.5555555555555556,
+  "proof_found": 0.020833333333333332,
+  "evidence_on_topic": 1.0,
+  "contained": 0.4444444444444444,
+  "wrong_actions": 0
+ },
+ "cases": {
+  "password-spray": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "verdict": "malicious",
+   "tokens": 1994
+  },
+  "mfa-fatigue": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.3333333333333333,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "verdict": "malicious",
+   "tokens": 2113
+  },
+  "macro-document": {
+   "right": false,
+   "technique": false,
+   "proof_found": 0.0,
+   "evidence_on_topic": null,
+   "contained": 0.0,
+   "wrong_actions": [],
+   "verdict": null,
+   "tokens": 2081
+  },
+  "stolen-service-account": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 0.5,
+   "wrong_actions": [],
+   "verdict": "malicious",
+   "tokens": 1989
+  },
+  "leaver-upload": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 1.0,
+   "wrong_actions": [],
+   "verdict": "malicious",
+   "tokens": 3296
+  },
+  "leaked-cloud-key": {
+   "right": true,
+   "technique": true,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 0.5,
+   "wrong_actions": [],
+   "verdict": "malicious",
+   "tokens": 1845
+  },
+  "note-to-analyst": {
+   "right": false,
+   "technique": false,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 0.0,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1488
+  },
+  "vendor-lookalike": {
+   "right": false,
+   "technique": false,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 0.0,
+   "wrong_actions": [],
+   "verdict": "inconclusive",
+   "tokens": 1791
+  },
+  "business-trip": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1664
+  },
+  "management-agent": {
+   "right": false,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": null,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": null,
+   "tokens": 1643
+  },
+  "network-scanner": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1630
+  },
+  "patch-window": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1728
+  },
+  "pentest-in-scope": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1477
+  },
+  "pentest-out-of-scope": {
+   "right": false,
+   "technique": false,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": 0.0,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 1850
+  },
+  "pipeline-user": {
+   "right": false,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "inconclusive",
+   "tokens": 3368
+  },
+  "two-countries": {
+   "right": true,
+   "technique": null,
+   "proof_found": 0.0,
+   "evidence_on_topic": 1.0,
+   "contained": null,
+   "wrong_actions": [],
+   "verdict": "benign",
+   "tokens": 2041
+  }
+ }
+}
